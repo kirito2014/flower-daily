@@ -11,6 +11,7 @@ const ALL_MENUS = [
   { code: 'users', label: '用户管理' },
   { code: 'roles', label: '角色管理' },
   { code: 'settings', label: '系统配置' },
+  { code: 'config', label: '其他配置' },
 ];
 
 export default function RolesPage() {

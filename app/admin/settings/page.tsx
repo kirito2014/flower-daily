@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 // AI 相关从 admin 导入
 import { 
-  saveSystemConfig, toggleAIProvider, deleteSystemConfig, testAIConnection, getSystemConfig
+  saveSystemConfig, toggleAIProvider, deleteSystemConfig, testAIConnection, getSystemConfig, getEnvServiceStatus
 } from '@/app/actions/admin';
 // Image 相关全部从 image 导入
 import { 
@@ -346,6 +346,7 @@ export default function SettingsPage() {
   const [aiConfigs, setAiConfigs] = useState<Record<string, any>>({});
   const [imgConfigs, setImgConfigs] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
+  const [envStatus, setEnvStatus] = useState({ ai: false, image: false });
 
   const refreshData = async () => {
     const aiPromises = AI_PROVIDERS.map(p => getSystemConfig(p.id).then(c => ({ id: p.id, config: c })));
@@ -366,6 +367,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     refreshData();
+    getEnvServiceStatus().then(setEnvStatus).catch(() => {});
   }, []);
 
   if (loading) {
@@ -383,6 +385,18 @@ export default function SettingsPage() {
         <h1 className="text-3xl font-serif font-bold text-stone-800">系统服务配置</h1>
         <p className="text-stone-500">管理 AI 内容生成模型与图库来源，同一类型服务仅允许激活一个。</p>
       </div>
+
+      {envStatus.ai && (
+        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+          检测到环境变量 AI_API_KEY / AI_BASE_URL / AI_MODEL_NAME 已配置：当前优先使用环境变量中的 AI 服务，后台保存的 AI 配置不会生效。
+        </div>
+      )}
+
+      {envStatus.image && (
+        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+          检测到环境变量 UNSPLASH_ACCESS_KEY 已配置：图片搜索将优先使用环境变量，后台图片配置不会生效。
+        </div>
+      )}
 
       <section className="space-y-5">
         <div className="flex items-center gap-2 mb-4">

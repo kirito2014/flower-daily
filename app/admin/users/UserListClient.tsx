@@ -11,13 +11,13 @@ export default function UserListClient({ users, roles }: { users: any[], roles: 
   const [editingUserRole, setEditingUserRole] = useState<string | null>(null); // 编辑中的用户ID (用于修改角色)
   
   const handleToggleStatus = async (user: any) => {
-    if (user.username === 'admin') return alert('超级管理员不可禁用');
+    if (user.role?.code === 'admin') return alert('超级管理员不可禁用');
     if (!confirm(`确定要${user.isActive ? '禁用' : '启用'}该用户吗？`)) return;
     await toggleUserStatus(user.id, user.isActive);
   };
 
   const handleDelete = async (user: any) => {
-    if (user.username === 'admin') return alert('超级管理员不可删除');
+    if (user.role?.code === 'admin') return alert('超级管理员不可删除');
     if (!confirm('确定删除该用户吗？此操作不可恢复。')) return;
     await deleteUser(user.id);
   };
@@ -75,15 +75,15 @@ export default function UserListClient({ users, roles }: { users: any[], roles: 
                        <button type="button" onClick={() => setEditingUserRole(null)} className="text-stone-400"><X size={14}/></button>
                     </form>
                   ) : (
-                    <div className="flex items-center gap-2 group cursor-pointer" onClick={() => user.username !== 'admin' && setEditingUserRole(user.id)}>
-                      {user.username === 'admin' ? (
+                    <div className="flex items-center gap-2 group cursor-pointer" onClick={() => user.role?.code !== 'admin' && setEditingUserRole(user.id)}>
+                      {user.role?.code === 'admin' ? (
                         <span className="text-purple-600 font-bold text-xs">超级管理员</span>
                       ) : (
                         <span className={`text-xs ${user.role ? 'text-stone-600' : 'text-stone-400'}`}>
                           {user.role?.name || '未分配'}
                         </span>
                       )}
-                      {user.username !== 'admin' && <UserCog size={12} className="opacity-0 group-hover:opacity-100 text-stone-400"/>}
+                      {user.role?.code !== 'admin' && <UserCog size={12} className="opacity-0 group-hover:opacity-100 text-stone-400"/>}
                     </div>
                   )}
                 </td>
@@ -91,13 +91,13 @@ export default function UserListClient({ users, roles }: { users: any[], roles: 
                 <td className="px-6 py-4">
                    <button 
                      onClick={() => handleToggleStatus(user)}
-                     disabled={user.username === 'admin'}
+                     disabled={user.role?.code === 'admin'}
                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium transition ${
-                       user.username === 'admin' ? 'bg-purple-50 text-purple-600 opacity-100' :
+                       user.role?.code === 'admin' ? 'bg-purple-50 text-purple-600 opacity-100' :
                        user.isActive ? 'bg-green-100 text-green-700 hover:bg-red-100 hover:text-red-700' : 'bg-red-100 text-red-700 hover:bg-green-100 hover:text-green-700'
                      }`}
                    >
-                     {user.username === 'admin' ? <Check size={10} /> : <Power size={10} />}
+                     {user.role?.code === 'admin' ? <Check size={10} /> : <Power size={10} />}
                      {user.isActive ? '正常' : '已禁用'}
                    </button>
                 </td>
@@ -105,10 +105,19 @@ export default function UserListClient({ users, roles }: { users: any[], roles: 
                 <td className="px-6 py-4 text-stone-400 font-mono text-xs">{formatDate(user.createdAt)}</td>
                 
                 <td className="px-6 py-4 text-right flex justify-end gap-2">
-                   {user.username !== 'admin' && (
+                   {user.role?.code !== 'admin' && (
                      <>
                         <button 
-                          onClick={() => { if(confirm('重置密码为 admin123?')) resetUserPassword(user.id) }}
+                          onClick={async () => {
+                            const newPassword = window.prompt('请输入新密码（至少9位，包含大写字母、小写字母和特殊字符）');
+                            if (!newPassword) return;
+                            try {
+                              await resetUserPassword(user.id, newPassword);
+                              alert('密码已重置，用户下次登录需修改密码');
+                            } catch (e: any) {
+                              alert(e?.message || '重置密码失败');
+                            }
+                          }}
                           className="p-1.5 text-stone-400 hover:bg-stone-100 rounded-lg transition" title="重置密码"
                         >
                           <RefreshCw size={14} />

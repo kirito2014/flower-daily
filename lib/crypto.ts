@@ -1,18 +1,57 @@
 // lib/crypto.ts
-import crypto from 'crypto';
-import { createHash } from 'crypto';
+import crypto, { createHash, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || '12345678901234567890123456789012'; 
-const IV_LENGTH = 16; 
+const ENCRYPTION_KEY_LENGTH = 32;
+const IV_LENGTH = 16;
+const SCRYPT_KEY_LENGTH = 64;
+const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const SCRYPT_PREFIX = 'scrypt$';
 
-// === 1. 密码哈希 (单向加密) ===
+function getEncryptionKey(): Buffer {
+  const key = process.env.ENCRYPTION_KEY;
+  if (!key) {
+    throw new Error('ENCRYPTION_KEY 未配置');
+  }
+  const keyBuffer = Buffer.from(key, 'utf8');
+  if (keyBuffer.length !== ENCRYPTION_KEY_LENGTH) {
+    throw new Error('ENCRYPTION_KEY 必须正好为 32 字节');
+  }
+  return keyBuffer;
+}
+
+// === 1. 密码哈希 (scrypt；兼容旧版无盐 SHA-256 并在登录后自动升级) ===
 export function hashPassword(password: string): string {
-  return createHash('sha256').update(password).digest('hex');
+  const salt = randomBytes(16);
+  const derived = scryptSync(password, salt, SCRYPT_KEY_LENGTH, SCRYPT_OPTIONS);
+  return `${SCRYPT_PREFIX}${salt.toString('hex')}$${derived.toString('hex')}`;
 }
 
 export function verifyPassword(inputPassword: string, storedHash: string): boolean {
   if (!storedHash) return false;
-  return hashPassword(inputPassword) === storedHash;
+
+  if (storedHash.startsWith(SCRYPT_PREFIX)) {
+    const parts = storedHash.split('$');
+    if (parts.length !== 3) return false;
+    try {
+      const salt = Buffer.from(parts[1], 'hex');
+      const expected = Buffer.from(parts[2], 'hex');
+      if (expected.length !== SCRYPT_KEY_LENGTH) return false;
+      const derived = scryptSync(inputPassword, salt, SCRYPT_KEY_LENGTH, SCRYPT_OPTIONS);
+      return timingSafeEqual(expected, derived);
+    } catch {
+      return false;
+    }
+  }
+
+  // 旧版本使用的是无盐 SHA-256 十六进制字符串
+  const legacy = createHash('sha256').update(inputPassword).digest();
+  const stored = Buffer.from(storedHash, 'hex');
+  if (stored.length !== legacy.length) return false;
+  return timingSafeEqual(legacy, stored);
+}
+
+export function isLegacyPasswordHash(storedHash: string): boolean {
+  return !storedHash.startsWith(SCRYPT_PREFIX);
 }
 
 // === 2. 复杂度校验 (新增) ===
@@ -30,7 +69,7 @@ export function validatePasswordComplexity(password: string): boolean {
 export function encrypt(text: string): string {
   if (!text) return text;
   const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY), iv);
+  const cipher = crypto.createCipheriv('aes-256-cbc', getEncryptionKey(), iv);
   let encrypted = cipher.update(text);
   encrypted = Buffer.concat([encrypted, cipher.final()]);
   return iv.toString('hex') + ':' + encrypted.toString('hex');
@@ -43,12 +82,12 @@ export function decrypt(text: string): string {
     if (textParts.length < 2) return text; 
     const iv = Buffer.from(textParts.shift()!, 'hex');
     const encryptedText = Buffer.from(textParts.join(':'), 'hex');
-    const decipher = crypto.createDecipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY), iv);
+    const decipher = crypto.createDecipheriv('aes-256-cbc', getEncryptionKey(), iv);
     let decrypted = decipher.update(encryptedText);
     decrypted = Buffer.concat([decrypted, decipher.final()]);
     return decrypted.toString();
   } catch (error) {
     console.warn("解密失败", error);
-    return text;
+    throw new Error('敏感配置解密失败，请检查 ENCRYPTION_KEY 是否与加密时一致');
   }
 }

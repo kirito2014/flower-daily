@@ -2,42 +2,72 @@
 
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
+import { ADMIN_PERMISSIONS, isSuperAdmin, requirePermission } from '@/lib/auth';
+
+function sanitizePermissions(formData: FormData): string {
+  const permissions = formData
+    .getAll('permissions')
+    .map((item) => String(item))
+    .filter((item) => (ADMIN_PERMISSIONS as readonly string[]).includes(item));
+  return JSON.stringify([...new Set(permissions)]);
+}
 
 // 获取所有角色
 export async function getRoles() {
+  await requirePermission('roles');
   return await prisma.role.findMany({ orderBy: { createdAt: 'desc' } });
 }
 
 // 创建角色
 export async function createRole(formData: FormData) {
-  const name = formData.get('name') as string;
-  const code = formData.get('code') as string;
-  const description = formData.get('description') as string;
-  // 获取所有选中的权限 (menus)
-  const permissions = JSON.stringify(formData.getAll('permissions'));
+  await requirePermission('roles');
+
+  const name = String(formData.get('name') || '').trim();
+  const code = String(formData.get('code') || '').trim();
+  const description = String(formData.get('description') || '').trim();
+
+  if (!name || !code) throw new Error('角色名称和代号不能为空');
+  if (code === 'admin') throw new Error('admin 为保留角色代号');
+
+  const permissions = sanitizePermissions(formData);
 
   await prisma.role.create({
-    data: { name, code, description, permissions }
+    data: { name, code, description, permissions },
   });
   revalidatePath('/admin/roles');
 }
 
 // 更新角色
 export async function updateRole(id: string, formData: FormData) {
-  const name = formData.get('name') as string;
-  const description = formData.get('description') as string;
-  const permissions = JSON.stringify(formData.getAll('permissions'));
+  const actor = await requirePermission('roles');
+
+  const role = await prisma.role.findUnique({ where: { id } });
+  if (!role) throw new Error('角色不存在');
+  if (role.code === 'admin' && !isSuperAdmin(actor)) {
+    throw new Error('只有超级管理员可以修改管理员角色');
+  }
+
+  const name = String(formData.get('name') || '').trim();
+  const description = String(formData.get('description') || '').trim();
+  if (!name) throw new Error('角色名称不能为空');
+
+  const permissions = sanitizePermissions(formData);
 
   await prisma.role.update({
     where: { id },
-    data: { name, description, permissions }
+    data: { name, description, permissions },
   });
   revalidatePath('/admin/roles');
 }
 
 // 删除角色
 export async function deleteRole(id: string) {
-  // 检查是否有用户正在使用该角色
+  await requirePermission('roles');
+
+  const role = await prisma.role.findUnique({ where: { id } });
+  if (!role) throw new Error('角色不存在');
+  if (role.code === 'admin') throw new Error('管理员角色不可删除');
+
   const count = await prisma.user.count({ where: { roleId: id } });
   if (count > 0) {
     throw new Error('该角色下尚有用户，无法删除');

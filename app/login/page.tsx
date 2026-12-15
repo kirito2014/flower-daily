@@ -74,7 +74,6 @@ export default function LoginPage() {
                     type="text" 
                     name="username"
                     placeholder="用户名"
-                    defaultValue="admin"
                     readOnly={isChangeMode}
                     required
                     className={`w-full pl-10 pr-4 py-3 rounded-xl border outline-none transition-all ${isChangeMode ? 'bg-stone-100 text-stone-500' : 'bg-white focus:border-stone-400 focus:ring-2 focus:ring-stone-100'}`}

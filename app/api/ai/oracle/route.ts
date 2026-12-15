@@ -3,13 +3,19 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAIClient } from '@/lib/ai';
 
+export const runtime = 'nodejs';
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { question, flowerId } = body;
 
-    if (!question) {
+    if (typeof question !== 'string' || !question.trim()) {
       return NextResponse.json({ error: '请告诉我你的烦恼' }, { status: 400 });
+    }
+    if (question.length > 500) {
+      return NextResponse.json({ error: '问题太长了，请保持在 500 字以内' }, { status: 400 });
     }
 
     // 1. 获取花朵信息 (作为 AI 的人设)

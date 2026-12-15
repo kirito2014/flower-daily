@@ -3,6 +3,7 @@
 
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
+import { requirePermission } from '@/lib/auth';
 
 export interface SystemConfigData {
   id?: string;
@@ -14,6 +15,7 @@ export interface SystemConfigData {
  
 // 获取所有配置
 export async function getSystemConfigs() {
+  await requirePermission('config');
   try {
     const configs = await prisma.systemConfig.findMany({
       orderBy: { createdAt: 'asc' },
@@ -27,9 +29,14 @@ export async function getSystemConfigs() {
 
 // 批量获取配置 (供主页使用)
 export async function getSystemConfigsByKeys(keys: string[]) {
+  // 前台只允许读取公开配置，避免任意键值被枚举
+  const publicKeys = new Set(['main_display_mode', 'search_engine_url', 'search_engine_name']);
+  const safeKeys = keys.filter((key) => publicKeys.has(key));
+  if (safeKeys.length === 0) return {};
+
   try {
     const configs = await prisma.systemConfig.findMany({
-      where: { configKey: { in: keys } },
+      where: { configKey: { in: safeKeys } },
     });
     const configMap: Record<string, string> = {};
     configs.forEach(c => {
@@ -43,6 +50,7 @@ export async function getSystemConfigsByKeys(keys: string[]) {
 
 // 创建或更新配置
 export async function upsertSystemConfig(data: SystemConfigData) {
+  await requirePermission('config');
   try {
     const { id, configKey, ...rest } = data;
 
@@ -77,6 +85,7 @@ export async function upsertSystemConfig(data: SystemConfigData) {
 
 // 删除配置
 export async function deleteSystemConfig(id: string) {
+  await requirePermission('config');
   try {
     await prisma.systemConfig.delete({
       where: { id },
